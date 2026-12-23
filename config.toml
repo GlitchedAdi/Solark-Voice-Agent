@@ -1,0 +1,65 @@
+# Sol's settings. Say "Sol, change your ..." to change most of them, or edit this file and say "Sol, restart yourself".
+
+[assistant]
+name = "Sol"
+# "Sol, open Chrome" / "Hey Sol, what's eating my RAM?" / just "Sol"
+wake_words = ["sol", "solark"]
+address_user_as = "master"
+# After a reply you can keep talking this many seconds without saying the name.
+follow_up_seconds = 10
+# The language Sol answers in. "auto" = the one you spoke, "en" = always English, "hi" = always Hindi.
+reply_language = "auto"
+# Learn about you from every conversation. Ask "what have you learned about me?" or say "forget that".
+learn = true
+# true shows the orb at every start. "Sol, show yourself" shows it until the next start, and "Sol, hide" also sets this to false.
+show_orb = false
+# true also shows what was heard and said as text next to the orb.
+captions = false
+
+[brain]
+model = "gemini-helium"
+# If the main model hasn't begun to answer after about a second, the next one is asked too and the first to answer wins.
+backups = ["gemini-3.5-flash-lite"]
+# low = quickest replies; medium / high = more careful on hard tasks.
+thinking = "low"
+# Safety stop: the most back-and-forth steps one request may take.
+max_steps = 60
+# Start a fresh session (memory carries over) once one grows past this size. Lower is cheaper.
+session_tokens = 100000
+
+[safety]
+# "risky"  = ask before deleting, sending or other hard-to-undo actions (recommended)
+# "always" = ask before anything that changes the PC
+# "never"  = never ask
+confirm = "risky"
+
+[speech_to_text]
+# auto = GPU (large-v3-turbo) when it works, otherwise CPU (small)
+device = "auto"
+# "auto" = English, Hindi or a mix of both. "en" or "hi" is a little steadier if you only use one.
+language = "auto"
+# How long you have to be quiet before Sol takes it that you have finished. Raise it if you get cut off.
+pause_seconds = 0.55
+# Part of a microphone's name, or "" for the Windows default.
+microphone = ""
+
+[voice]
+# Say "Sol, play your voices" to hear them.
+# Hindi and English: hf_alpha, hf_beta (female), hm_omega, hm_psi (male).
+# English only: bf_emma, bf_isabella (British female), bm_george, bm_fable (British male), af_heart, am_michael (American).
+# name is used for English and hindi for Hindi. The same voice in both sounds like one person.
+name = "hf_alpha"
+hindi = "hf_alpha"
+speed = 1.1
+# auto = the NVIDIA card if there is one with room, which is about three times as fast. "cpu" leaves the card to games.
+device = "auto"
+# Part of a speaker's name, or "" for the Windows default.
+speaker = ""
+
+[screen]
+# Width of the screenshots Gemini sees. Bigger is sharper but costs more.
+width = 1536
+
+[hotkeys]
+talk = "ctrl+alt+space"
+stop = "ctrl+alt+end"
