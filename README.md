@@ -49,6 +49,14 @@ enough to keep it on.
 `start.bat --text` is a typed version. `start.bat --devices` lists microphones and speakers. `start.bat --quit` turns her
 off.
 
+## OpenRouter, if you want a second brain
+
+Say "Sol, connect OpenRouter" (or run `start.bat --setup openrouter`) and paste a key that starts with `sk-or-`. She uses it
+when Gemini hits its limit or doesn't answer. OpenRouter's Auto Router then picks a model for each request: a cheap, quick
+one for simple things and a stronger one when it helps. Say "use OpenRouter first" to make it her main brain, or "let
+OpenRouter use stronger models" to spend more. It needs credit on your OpenRouter account. Searching the web directly still
+needs Gemini; without it Sol searches in the browser.
+
 ## Change her
 
 Ask, and she changes it for good: "speak slower", "always answer in Hindi", "play your voices" and then "use the second
@@ -83,7 +91,7 @@ She can't control windows that run as administrator, or the lock screen.
 
 ## Privacy
 
-**Sent to Google:** your transcribed requests, recent conversation, and whatever Sol reads to do the job, including
+**Sent to Google, or to OpenRouter and the model it picks when that is in use:** your transcribed requests, recent conversation, and whatever Sol reads to do the job, including
 files, mail, Slack messages and screenshots. After a conversation it is sent once more, to learn from it; say "stop
 learning about me" to end that. Audio never leaves the PC. Speech that isn't addressed to Sol is dropped without being
 saved.

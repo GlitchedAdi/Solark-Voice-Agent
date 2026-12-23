@@ -179,8 +179,8 @@ TOOLS = [
           "since": s("Earliest date, such as 2026-01-31"), "until": s("Latest date")}, recall),
     Tool("erase_history", "Permanently delete conversation history. It asks for approval itself.",
          {"minutes": i("Only the last so many minutes. Leave out for all of it", minimum=1)}, erase_history),
-    Tool("connect_account", "Open the setup window that connects Gmail, Slack or the Gemini key.",
-         {"service": s("Which one", enum=["gmail", "slack", "gemini"])}, connect_account, ["service"]),
+    Tool("connect_account", "Open the setup window that connects Gmail, Slack, or the Gemini or OpenRouter key.",
+         {"service": s("Which one", enum=["gmail", "slack", "gemini", "openrouter"])}, connect_account, ["service"]),
     Tool("ask_approval", "Ask the user out loud for a yes or no and wait for the answer. Use it right "
          "before the final click or key press of anything done through the screen that sends, posts, "
          "buys, deletes or submits. Tools such as run_powershell and recycle ask by themselves.",

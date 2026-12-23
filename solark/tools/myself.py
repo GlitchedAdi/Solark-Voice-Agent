@@ -27,6 +27,9 @@ SETTINGS = {
     "follow_up_seconds": ("assistant", "follow_up_seconds", (0, 120), "how long you keep listening without your name"),
     "learning": ("assistant", "learn", bool, "whether you learn about the user from conversations by yourself"),
     "thinking": ("brain", "thinking", ("low", "medium", "high"), "low answers fastest"),
+    "openrouter_first": ("brain", "openrouter_first", bool, "true = think with OpenRouter first, false = only when Gemini fails"),
+    "openrouter_spend": ("brain", "openrouter_spend", ("low", "medium", "high"), "how strong and costly the models are that "
+                         "OpenRouter picks"),
     "show_orb": ("assistant", "show_orb", bool, "whether you are visible on the screen"),
     "captions": ("assistant", "captions", bool, "whether your words are also shown as text"),
     "ask_before": ("safety", "confirm", ("risky", "always", "never"), "when you ask for a yes before acting"),

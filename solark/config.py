@@ -14,7 +14,8 @@ DEFAULTS = {
                   "follow_up_seconds": 10, "reply_language": "auto", "learn": True, "show_orb": False,
                   "captions": False},
     "brain": {"model": "gemini-helium", "backups": ["gemini-3.5-flash-lite"], "thinking": "low",
-              "max_steps": 60, "session_tokens": 100_000},
+              "max_steps": 60, "session_tokens": 100_000, "openrouter_model": "openrouter/auto",
+              "openrouter_spend": "low", "openrouter_first": False, "openrouter_private": True},
     "safety": {"confirm": "risky"},
     "speech_to_text": {"device": "auto", "language": "auto", "pause_seconds": 0.55, "microphone": ""},
     "voice": {"name": "hf_alpha", "hindi": "hf_alpha", "speed": 1.1, "device": "auto", "speaker": ""},
@@ -23,7 +24,8 @@ DEFAULTS = {
 }
 
 
-CHOICES = {("safety", "confirm"): ("risky", "always", "never"), ("brain", "thinking"): ("low", "medium", "high"),
+CHOICES = {("brain", "openrouter_spend"): ("low", "medium", "high"),
+           ("safety", "confirm"): ("risky", "always", "never"), ("brain", "thinking"): ("low", "medium", "high"),
            ("assistant", "reply_language"): ("auto", "en", "hi"), ("speech_to_text", "language"): ("auto", "en", "hi")}
 FILE = ROOT / "config.toml"
 
@@ -36,6 +38,8 @@ def load(path: Path | None = None) -> dict:
     for (section, key), allowed in CHOICES.items():
         if cfg[section][key] not in allowed:
             raise ValueError(f"config.toml: {section}.{key} must be one of {', '.join(allowed)}")
+    if "/" not in cfg["brain"]["openrouter_model"]:
+        raise ValueError("config.toml: brain.openrouter_model must look like openrouter/auto or google/gemini-3.7-flash")
     for folder in (DATA, LOGS):
         folder.mkdir(exist_ok=True)
     return cfg

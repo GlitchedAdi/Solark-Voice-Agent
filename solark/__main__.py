@@ -114,7 +114,7 @@ def main():
     parser.add_argument("--devices", action="store_true", help="list microphones and speakers")
     parser.add_argument("--autostart", choices=("on", "off"), help="start with Windows")
     parser.add_argument("--quit", action="store_true", help="turn off the Sol that is running")
-    parser.add_argument("--setup", choices=("gemini", "gmail", "slack", "all"), help="connect an account")
+    parser.add_argument("--setup", choices=("gemini", "openrouter", "gmail", "slack", "all"), help="connect an account")
     args = parser.parse_args()
 
     if args.devices:

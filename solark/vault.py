@@ -40,6 +40,11 @@ def put(name: str, value: str | None) -> None:
         temp.replace(_path())
 
 
+def openrouter_key() -> str | None:
+    config.load_env()
+    return get("openrouter") or os.environ.get("OPENROUTER_API_KEY")
+
+
 def gemini_key() -> str | None:
     config.load_env()
     return get("gemini") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")

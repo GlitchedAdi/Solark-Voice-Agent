@@ -97,7 +97,7 @@ class Assistant:
         threading.Thread(target=self._work, daemon=True, name="worker").start()
         self.reminders.start()
         self.tell("{name} online, {u}.", name=self.cfg["assistant"]["name"])
-        if not vault.gemini_key():
+        if not vault.gemini_key() and not vault.openrouter_key():
             self._open_setup()
             self.tell(NO_KEY)
         self.hud.state("idle", "")

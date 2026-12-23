@@ -19,6 +19,7 @@ from google.genai import errors, types
 from . import quick, safety, vault
 from .learn import SCHEMA, learn
 from .memory import LATER, OUTSIDE
+from .openrouter import Router, RouterError, is_router
 from .phrases import addressed, phrase, title
 from .textutil import SentenceSplitter, is_hindi
 from .tools import computer, files, mail, myself, personal, slack, system, web
@@ -148,6 +149,13 @@ def _has_begun(chunk) -> bool:
                                                     for p in c.content.parts or []) for c in chunk.candidates or [])
 
 
+def _is_busy(error) -> bool:
+    """Whether another model may still work."""
+    # No credit left with one company says nothing about the other.
+    return isinstance(error, (TooSlow, httpx2.ReadTimeout)) or getattr(error, "code", None) in BUSY or \
+        isinstance(error, RouterError) and error.code in (401, 402, 403)
+
+
 class TooSlow(Exception):
     """Gemini accepted a request but didn't start answering."""
 
@@ -184,6 +192,7 @@ class Brain:
         self.cfg, self.ctx, self.on_tool, self.on_missing_key = cfg, ctx, on_tool, on_missing_key
         self._say, self.on_heard = say, on_heard
         self.client, self._key = client, None
+        self.router: Router | None = None         # OpenRouter, once there is a key for it
         self.tools = {t.name: t for m in (system, files, personal, myself, mail, slack, web, computer)
                       for t in m.TOOLS}
         ctx.cfg = cfg
@@ -205,6 +214,8 @@ class Brain:
     def reset(self):
         """Start a new session that knows everything the journal knows."""
         self.contents: list[types.Content] = []
+        if self.router:
+            self.router.new_session()
         self.tokens = 0
         self.screen_allowed = False
         self.private_text = False        # whether mail or Slack was read in this session
@@ -416,6 +427,8 @@ class Brain:
     def _explain(self, e: errors.APIError):
         log.error("Gemini error %s %s: %s", e.code, e.status, e.message)
         message = (e.message or "").lower()
+        if isinstance(e, RouterError):
+            return self._explain_router(e)
         if e.code == 401 or "api key" in message or "api_key" in str(e.details).lower():
             self.client = None
             self.on_missing_key()
@@ -435,6 +448,26 @@ class Brain:
         else:
             self.contents = []    # the next request starts a clean session from the journal
             self.tell("Gemini couldn't process that, {u}, so I've started fresh. Please ask again.")
+
+    def _explain_router(self, e: RouterError):
+        def tell(text):
+            self.say(phrase(text, self.language, self.cfg["assistant"]["address_user_as"]).replace("Gemini", "OpenRouter"))
+        if e.code == 401:
+            personal.open_setup("openrouter")
+            tell("Gemini rejected my key, {u}. I've opened a window to enter a new one.")
+        elif e.code == 402:
+            tell("Your Gemini account is out of credits, {u}.")
+        elif e.code == 429:
+            tell("I've hit Gemini's rate limit, {u}. Give me a minute and ask again.")
+        elif e.code == 403:
+            tell("This Gemini key isn't allowed to do that, {u}. The details are in the log.")
+        elif e.code == 404:
+            tell("Gemini doesn't recognise the model in my settings, {u}.")
+        elif e.code >= 500 or e.code == 408:
+            tell("Gemini is having trouble right now, {u}. Try again in a moment.")
+        else:
+            self.contents = []
+            tell("Gemini couldn't process that, {u}, so I've started fresh. Please ask again.")
 
     def _add_user(self, *texts):
         stamp = f"[{datetime.now():%A %d %B %Y, %H:%M}; reply in {'Hindi' if self.language == 'hi' else 'English'}]"
@@ -511,6 +544,14 @@ class Brain:
 
     # --- talking to Gemini ---
     def _connect(self) -> bool:
+        router_key = vault.openrouter_key()
+        if router_key != (self.router and self.router.key):
+            self.router = Router(router_key) if router_key else None
+            for model in [m for m in self.resting if is_router(m)]:
+                del self.resting[model]
+        return self._connect_gemini() or self.router is not None
+
+    def _connect_gemini(self) -> bool:
         key = vault.gemini_key()
         if self.client is not None and key in (self._key, None):
             return True
@@ -528,7 +569,8 @@ class Brain:
         def look():
             try:
                 if self._connect():
-                    self.client.models.get(model=self._ready()[0])
+                    first = self._ready()[0]
+                    self.router.check() if is_router(first) else self.client.models.get(model=first)
             except Exception as e:
                 log.info("No early connection: %s", type(e).__name__)
         threading.Thread(target=look, daemon=True, name="warm-up").start()
@@ -539,32 +581,49 @@ class Brain:
             tools=list(tools) or None, response_mime_type="application/json" if schema else None,
             response_json_schema=schema, thinking_config=types.ThinkingConfig(thinking_level=level),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
-        return self._try_models(lambda model, wait: next(self._pieces(lambda: iter([
-            self.client.models.generate_content(model=model, contents=prompt, config=config)]), max(wait, 30), cancel)),
+        def answer(model):
+            if is_router(model):
+                return self.router.generate(model, prompt, config, self.cfg["brain"])
+            return self.client.models.generate_content(model=model, contents=prompt, config=config)
+        return self._try_models(lambda model, wait: next(self._pieces(lambda: iter([answer(model)]), max(wait, 30), cancel)),
             extras=bool(tools), background=background)
 
     def _try_models(self, use, may_retry=lambda: True, extras=False, background=False):
         """Call use(model, seconds to wait), moving on to a backup model when one is overloaded or used up."""
         ready, first_error = self._ready(), None
-        if background:      # save the best model's allowance for the conversation
-            ready = sorted(ready, key=[self.cfg["brain"]["model"], *self.cfg["brain"]["backups"]].index, reverse=True)
+        if background:      # save the best model's allowance for the conversation, and OpenRouter's credit
+            ready = sorted(ready, key=self._models().index, reverse=True)
+            ready.sort(key=is_router)
+        if extras:          # Google's own search
+            ready = [m for m in ready if not is_router(m)]
+            if not ready:
+                raise RouterError(429, "Searching needs a Gemini key")
         for n, model in enumerate(ready):
             try:
                 return use(model, LAST_REPLY if n == len(ready) - 1 else
                            FIRST_REPLY * PATIENCE[self.cfg["brain"]["thinking"]])
             except (errors.APIError, TooSlow, httpx2.ReadTimeout) as e:
-                code = getattr(e, "code", None)
-                if code is not None and code not in BUSY or not may_retry():
+                if not _is_busy(e) or not may_retry():
                     raise
-                if extras and code == 429:    # this key has no web search; the model itself is fine
+                if extras and getattr(e, "code", None) == 429:    # this key has no web search; the model itself is fine
                     raise
                 self._rest(model, e)
                 first_error = first_error or e
         raise first_error
 
+    def _models(self) -> list[str]:
+        """Every model there is a key for, best first."""
+        brain = self.cfg["brain"]
+        gemini = [brain["model"], *brain["backups"]]
+        if self.router is None:
+            return gemini
+        if self.client is None:
+            return [brain["openrouter_model"]]
+        return [brain["openrouter_model"], *gemini] if brain["openrouter_first"] else [*gemini, brain["openrouter_model"]]
+
     def _ready(self) -> list[str]:
         """The models to use now, best first."""
-        models, now = [self.cfg["brain"]["model"], *self.cfg["brain"]["backups"]], time.monotonic()
+        models, now = self._models(), time.monotonic()
         models.sort(key=lambda m: self.overtaken.get(m, 0) > now)
         return [m for m in models if self.resting.get(m, 0) <= now] or models
 
@@ -572,7 +631,7 @@ class Brain:
         """Don't try a model that is overloaded or used up again for a while."""
         code = getattr(error, "code", None)
         daily = "perday" in re.sub(r"[^a-z]", "", str(getattr(error, "details", "")).lower())
-        self.resting[model] = time.monotonic() + (3600 if daily or code == 404 else 300)
+        self.resting[model] = time.monotonic() + (3600 if daily or code in (401, 402, 403, 404) else 300)
         log.warning("%s is unavailable (%s)", model, code or "too slow")
 
     def _race(self, models: list[str], start, cancel=None, on_wait=lambda: None):
@@ -601,7 +660,9 @@ class Brain:
                 except Exception as e:
                     arrived.put((model, None, e))
             threading.Thread(target=read, daemon=True, name="gemini").start()
-            return time.monotonic() + pace
+            # OpenRouter costs money, so as a backup it is for when Gemini refuses or hangs, not for a slow second.
+            paid = waiting and is_router(waiting[0])
+            return time.monotonic() + (max(pace, FIRST_REPLY) if paid else pace)
         next_at = launch()
         deadline = time.monotonic() + LAST_REPLY
         try:
@@ -626,7 +687,7 @@ class Brain:
                         yield from held.get(model, [])
                     return
                 if end is not None:
-                    busy = isinstance(end, httpx2.ReadTimeout) or getattr(end, "code", None) in BUSY
+                    busy = _is_busy(end)
                     # A second model that can't take the request must not end the one still being answered.
                     if self.winner or not busy and len(asked) == 1:
                         raise end
@@ -717,8 +778,7 @@ class Brain:
                 return self._turn(models)
             except (errors.APIError, TooSlow, httpx2.ReadTimeout) as e:
                 # It broke off after it began. Unless something was said already, another model can start over.
-                code = getattr(e, "code", None)
-                if code is not None and code not in BUSY or self.winner is None or len(models) < 2 \
+                if not _is_busy(e) or self.winner is None or len(models) < 2 \
                         or len(self.spoken) != spoken_before:
                     raise
                 self._rest(self.winner, e)
@@ -729,8 +789,12 @@ class Brain:
             splitter, parts, reason, usage = SentenceSplitter(), [], "", None
             spoken_before = len(self.spoken)
             contents = list(self.contents)
-            for chunk in self._race(models, lambda model: self.client.models.generate_content_stream(
-                    model=model, contents=contents, config=self.config), self.ctx.cancel, self._still_here):
+
+            def start(model):
+                if is_router(model):
+                    return self.router.stream(model, contents, self.config, self.cfg["brain"])
+                return self.client.models.generate_content_stream(model=model, contents=contents, config=self.config)
+            for chunk in self._race(models, start, self.ctx.cancel, self._still_here):
                 usage = chunk.usage_metadata or usage
                 if chunk.prompt_feedback and chunk.prompt_feedback.block_reason:
                     return types.Content(role="model", parts=[]), "SAFETY"
@@ -763,7 +827,7 @@ class Brain:
 
     def _summarize(self):
         """Fold older talk into the running notes, in the background."""
-        if self.client is None or not self._summarizing.acquire(blocking=False):
+        if not self._connect() or not self._summarizing.acquire(blocking=False):
             return
         try:
             epoch = self.ctx.journal.epoch

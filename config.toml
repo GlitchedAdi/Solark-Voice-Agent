@@ -20,6 +20,15 @@ captions = false
 model = "gemini-helium"
 # If the main model hasn't begun to answer after about a second, the next one is asked too and the first to answer wins.
 backups = ["gemini-3.5-flash-lite"]
+# OpenRouter is used when Gemini refuses or hangs, once you have given its key: "Sol, connect OpenRouter".
+# "openrouter/auto" picks a suitable model for each request. "openrouter/free" does so among free ones, with low limits.
+openrouter_model = "openrouter/auto"
+# What the automatic choice aims for: "low" = cheap models, "medium" = balanced, "high" = the strongest when it helps.
+openrouter_spend = "low"
+# true asks OpenRouter first and keeps Gemini as the backup.
+openrouter_first = false
+# true uses only companies that don't keep or train on what is sent. This rules out many free models.
+openrouter_private = true
 # low = quickest replies; medium / high = more careful on hard tasks.
 thinking = "low"
 # Safety stop: the most back-and-forth steps one request may take.
@@ -48,7 +57,7 @@ microphone = ""
 # Hindi and English: hf_alpha, hf_beta (female), hm_omega, hm_psi (male).
 # English only: bf_emma, bf_isabella (British female), bm_george, bm_fable (British male), af_heart, am_michael (American).
 # name is used for English and hindi for Hindi. The same voice in both sounds like one person.
-name = "hf_alpha"
+name = "hf_beta"
 hindi = "hf_alpha"
 speed = 1.1
 # auto = the NVIDIA card if there is one with room, which is about three times as fast. "cpu" leaves the card to games.

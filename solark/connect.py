@@ -61,6 +61,40 @@ GEMINI KEY
         return
 
 
+def openrouter():
+    from .openrouter import Router, RouterError
+    print("""
+OPENROUTER KEY
+
+  Sol uses it when Gemini refuses or doesn't answer. OpenRouter then picks a suitable model for each request.
+
+  1. A page opens where you can create a key. It starts with sk-or-v1-
+     Give it a credit limit there, so that a mistake can't become expensive.
+  2. Paste it here.
+
+  The automatic choice uses paid models, so the account needs some credit. What you say, and what Sol reads
+  for you, then goes to OpenRouter and the company whose model it picks. Sol only allows companies that say
+  they don't keep it or train on it.
+""")
+    webbrowser.open("https://openrouter.ai/settings/keys")
+    while key := ask("Paste the key (or press Enter to skip)"):
+        if not key.startswith("sk-or-"):
+            print("  That isn't an OpenRouter key. It starts with sk-or-\n")
+            continue
+        try:
+            about = Router(key).check()
+        except RouterError as e:
+            print(f"  OpenRouter did not accept it: {e.message}\n")
+            continue
+        vault.put("openrouter", key)
+        print("  Saved, encrypted for your Windows account.")
+        if about.get("is_free_tier"):
+            print("  This account has never bought credit, so paid models won't answer yet. Add some at\n"
+                  "  https://openrouter.ai/settings/credits, or set openrouter_model to \"openrouter/free\" and\n"
+                  "  openrouter_private to false in config.toml.")
+        return
+
+
 def _client_file() -> Path | None:
     downloads = Path.home() / "Downloads"
     found = sorted(downloads.glob("client_secret*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -154,7 +188,7 @@ SLACK
         return
 
 
-SERVICES = {"gemini": gemini, "gmail": gmail, "slack": slack}
+SERVICES = {"gemini": gemini, "openrouter": openrouter, "gmail": gmail, "slack": slack}
 
 
 def run(service: str):
